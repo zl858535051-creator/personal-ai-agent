@@ -39,12 +39,14 @@ flowchart TD
 
 ## Tech Stack
 
-- Backend: Python 3.11+, FastAPI, SQLAlchemy, SQLite
+- Backend: Python 3.12.x, FastAPI, SQLAlchemy, SQLite
 - AI: OpenAI-compatible chat API with local fallback
 - RAG: deterministic local embeddings, ChromaDB optional, JSON vector fallback
 - Documents: pypdf, python-docx
 - Reports: Markdown, reportlab PDF
-- Frontend: Vue 3, Vite, TypeScript, Axios
+- Frontend: Node.js 24.x, Vue 3, Vite, TypeScript, Axios
+
+Validated development versions are recorded in `.python-version` and `.nvmrc`.
 
 ## Project Structure
 
@@ -98,6 +100,7 @@ User task
 cd personal-ai-agent/backend
 python -m venv .venv
 .venv\Scripts\activate
+# requirements.txt automatically applies the validated constraints.txt.
 pip install -r requirements.txt
 copy .env.example .env
 uvicorn app.main:app --reload
@@ -123,7 +126,7 @@ pip install -r requirements-vector.txt
 
 ```bash
 cd personal-ai-agent/frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -133,7 +136,9 @@ Frontend URL: `http://localhost:5173`
 
 ```bash
 cd personal-ai-agent/backend
-python -m pytest
+# requirements-dev.txt includes runtime dependencies and uses constraints.txt.
+pip install -r requirements-dev.txt
+python -B -m pytest
 ```
 
 Current backend test suite covers document parsing, RAG, LLM service fallback, tool registry, planner, executor, memory, reflection, and self-correction.

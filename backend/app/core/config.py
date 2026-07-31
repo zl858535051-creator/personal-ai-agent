@@ -41,15 +41,16 @@ class Settings(BaseSettings):
     def absolute_vector_dir(self) -> Path:
         return (self.backend_dir / self.vector_dir).resolve()
 
+    def ensure_storage_directories(self) -> None:
+        """Create runtime storage directories when the application starts."""
+        self.absolute_upload_dir.mkdir(parents=True, exist_ok=True)
+        self.absolute_report_dir.mkdir(parents=True, exist_ok=True)
+        self.absolute_vector_dir.mkdir(parents=True, exist_ok=True)
+
 
 @lru_cache
 def get_settings() -> Settings:
-    settings = Settings()
-    settings.absolute_upload_dir.mkdir(parents=True, exist_ok=True)
-    settings.absolute_report_dir.mkdir(parents=True, exist_ok=True)
-    settings.absolute_vector_dir.mkdir(parents=True, exist_ok=True)
-    return settings
+    return Settings()
 
 
 settings = get_settings()
-
