@@ -1,0 +1,34 @@
+[
+  {
+    "id": "rag-question",
+    "name": "RAG question",
+    "input_task": "Explain SQL injection using the knowledge base.",
+    "expected_tools": ["knowledge_search"],
+    "expected_keywords": ["SQL", "injection"],
+    "expected_features": ["explain"]
+  },
+  {
+    "id": "tool-calling",
+    "name": "Tool calling",
+    "input_task": "Search the knowledge base for database security guidance.",
+    "expected_tools": ["knowledge_search"],
+    "expected_keywords": ["database", "security"],
+    "expected_features": ["guidance"]
+  },
+  {
+    "id": "general-task",
+    "name": "General task",
+    "input_task": "Summarize the current project capabilities.",
+    "expected_tools": [],
+    "expected_keywords": ["project", "capabilities"],
+    "expected_features": ["summary"]
+  },
+  {
+    "id": "failure-recovery",
+    "name": "Failure recovery",
+    "input_task": "Analyze a missing vulnerability report and recover with best available context.",
+    "expected_tools": ["knowledge_search"],
+    "expected_keywords": ["vulnerability", "context"],
+    "expected_features": ["recover"]
+  }
+]
