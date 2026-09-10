@@ -26,9 +26,6 @@ jobs:
     env:
       DATABASE_URL: "sqlite+pysqlite:///:memory:"
       LLM_API_KEY: ""
-      UPLOAD_DIR: ${{ runner.temp }}/personal-ai-agent/uploads
-      REPORT_DIR: ${{ runner.temp }}/personal-ai-agent/reports
-      VECTOR_DIR: ${{ runner.temp }}/personal-ai-agent/vector-db
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -50,6 +47,10 @@ jobs:
         run: python -m pip check
 
       - name: Run backend tests
+        env:
+          UPLOAD_DIR: ${{ runner.temp }}/personal-ai-agent/uploads
+          REPORT_DIR: ${{ runner.temp }}/personal-ai-agent/reports
+          VECTOR_DIR: ${{ runner.temp }}/personal-ai-agent/vector-db
         run: python -B -m pytest --basetemp="${{ runner.temp }}/personal-ai-agent-pytest"
 
   frontend:
