@@ -1,4 +1,5 @@
-from dataclasses import dataclass, field
+import math
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 
@@ -10,17 +11,56 @@ class EvaluationCase:
     expected_tools: list[str] = field(default_factory=list)
     expected_keywords: list[str] = field(default_factory=list)
     expected_features: list[str] = field(default_factory=list)
+    expected_answers: list[str] = field(default_factory=list)
+    verifier: str | None = None
+
+    def __post_init__(self) -> None:
+        for name in ("id", "name", "input_task"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{name} must be a non-empty string.")
+            object.__setattr__(self, name, value.strip())
+        for name in ("expected_tools", "expected_keywords", "expected_features", "expected_answers"):
+            values = getattr(self, name)
+            if not isinstance(values, list) or any(
+                not isinstance(value, str) or not value.strip() for value in values
+            ):
+                raise ValueError(f"{name} must be a list of non-empty strings.")
+            object.__setattr__(self, name, list(dict.fromkeys(value.strip() for value in values)))
+        if self.verifier is not None:
+            if not isinstance(self.verifier, str) or not self.verifier.strip():
+                raise ValueError("verifier must be a non-empty registered name.")
+            object.__setattr__(self, "verifier", self.verifier.strip())
+        if self.expected_answers and self.verifier:
+            raise ValueError("Choose expected_answers or a verifier, not both.")
 
     @classmethod
     def from_dict(cls, payload: dict[str, Any]) -> "EvaluationCase":
-        return cls(
-            id=str(payload["id"]),
-            name=str(payload["name"]),
-            input_task=str(payload["input_task"]),
-            expected_tools=list(payload.get("expected_tools", [])),
-            expected_keywords=list(payload.get("expected_keywords", [])),
-            expected_features=list(payload.get("expected_features", [])),
-        )
+        if not isinstance(payload, dict):
+            raise ValueError("Each evaluation case must be an object.")
+        required = {"id", "name", "input_task"}
+        allowed = required | {
+            "expected_tools", "expected_keywords", "expected_features", "expected_answers", "verifier"
+        }
+        if required - payload.keys():
+            raise ValueError(f"Missing case fields: {', '.join(sorted(required - payload.keys()))}")
+        if payload.keys() - allowed:
+            raise ValueError(f"Unknown case fields: {', '.join(sorted(payload.keys() - allowed))}")
+        return cls(**payload)
+
+
+@dataclass(frozen=True)
+class VerificationResult:
+    """Independent answer check: True, False, or None when evidence is insufficient."""
+
+    passed: bool | None
+    reason: str
+
+    def __post_init__(self) -> None:
+        if self.passed is not None and type(self.passed) is not bool:
+            raise ValueError("passed must be True, False, or None.")
+        if not isinstance(self.reason, str) or not self.reason.strip():
+            raise ValueError("A verifier must explain its decision.")
 
 
 @dataclass(frozen=True)
@@ -30,11 +70,37 @@ class EvaluationResult:
     score: float
     metrics: dict[str, float]
     details: dict[str, Any] = field(default_factory=dict)
+    status: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.status is None:
+            object.__setattr__(self, "status", "passed" if self.success else "failed")
+        if self.status not in {"passed", "failed", "unverified", "error"}:
+            raise ValueError("Invalid evaluation status.")
+        if self.success != (self.status == "passed"):
+            raise ValueError("success must agree with status.")
+        if not math.isfinite(self.score) or not 0 <= self.score <= 100:
+            raise ValueError("score must be finite and between 0 and 100.")
 
 
 @dataclass(frozen=True)
 class EvaluationReport:
     results: list[EvaluationResult]
+
+    def to_dict(self) -> dict[str, Any]:
+        total = len(self.results)
+        counts = {
+            status: sum(result.status == status for result in self.results)
+            for status in ("passed", "failed", "unverified", "error")
+        }
+        return {
+            "total_cases": total,
+            "counts": counts,
+            "success_rate": counts["passed"] / total if total else 0.0,
+            "average_score": sum(result.score for result in self.results) / total if total else 0.0,
+            "metrics": self._metric_summary(),
+            "results": [asdict(result) for result in self.results],
+        }
 
     def to_markdown(self) -> str:
         total = len(self.results)
@@ -50,6 +116,14 @@ class EvaluationReport:
             f"Success Rate: {success_rate:.0%}",
             f"Average Score: {average_score:.1f}",
             "",
+            "Only independently verified answers can pass. Missing verification is UNVERIFIED.",
+            "Success rate includes all cases, including errors and unverified cases.",
+            "Keyword, reflection, and retry metrics are diagnostic only.",
+            "",
+            "## Status Counts",
+            "",
+            *[f"- {status.upper()}: {count}" for status, count in self.to_dict()["counts"].items()],
+            "",
             "## Metrics Summary",
             "",
         ]
@@ -57,8 +131,9 @@ class EvaluationReport:
             lines.append(f"- {name}: {value:.0%}")
         lines.extend(["", "## Cases", ""])
         for result in self.results:
-            status = "PASS" if result.success else "FAIL"
-            lines.append(f"- {result.case_id}: {status}, score={result.score:.1f}")
+            lines.append(f"- {_inline(result.case_id)}: {result.status.upper()}, score={result.score:.1f}")
+            for reason in result.details.get("reasons", []):
+                lines.append(f"  - {_inline(str(reason))}")
         return "\n".join(lines)
 
     def _metric_summary(self) -> dict[str, float]:
@@ -70,3 +145,6 @@ class EvaluationReport:
             for name in metric_names
         }
 
+
+def _inline(text: str) -> str:
+    return " ".join(text.split()).replace("<", "&lt;").replace(">", "&gt;")

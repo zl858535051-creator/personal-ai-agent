@@ -2,7 +2,7 @@ from sqlalchemy.orm import Session
 
 from app.agent.self_correction import SelfCorrectionManager
 from app.agent.tools import AgentTools
-from app.memory import get_default_memory_manager
+from app.memory import MemoryManager, get_default_memory_manager
 from app.models.task import AgentTask
 from app.schemas.agent import AgentRunRequest, AgentRunResponse
 from app.schemas.report import ReportCreate
@@ -12,9 +12,9 @@ from app.services.report_service import ReportService
 class AgentService:
     """Runs planned tasks and optionally turns the output into a report."""
 
-    def __init__(self, db: Session) -> None:
+    def __init__(self, db: Session, *, memory_manager: MemoryManager | None = None) -> None:
         self.db = db
-        self.memory_manager = get_default_memory_manager()
+        self.memory_manager = memory_manager if memory_manager is not None else get_default_memory_manager()
         self.self_correction_manager = SelfCorrectionManager()
 
     async def run(self, request: AgentRunRequest) -> AgentRunResponse:

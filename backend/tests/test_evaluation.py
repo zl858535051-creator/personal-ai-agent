@@ -35,7 +35,8 @@ def test_case_loading() -> None:
 def test_metrics_calculation() -> None:
     response = make_response()
 
-    assert task_success_rate(response) == 1.0
+    assert task_success_rate(response) == 0.0
+    assert task_success_rate(response, verified=True) == 1.0
     assert tool_usage_accuracy(response, ["knowledge_search"]) == 1.0
     assert keyword_coverage(response.result, ["SQL", "database"]) == 1.0
 
@@ -48,6 +49,7 @@ def test_evaluator_scoring() -> None:
         expected_tools=["knowledge_search"],
         expected_keywords=["SQL", "database"],
         expected_features=["validation"],
+        expected_answers=[make_response().result],
     )
     memory = MemoryManager()
     task_memory = memory.save_task(
@@ -61,7 +63,8 @@ def test_evaluator_scoring() -> None:
     result = AgentEvaluator().evaluate(case, make_response(), task_memory=task_memory)
 
     assert result.success is True
-    assert result.score >= 80
+    assert result.status == "passed"
+    assert result.score == 100.0
     assert result.metrics["reflection_score"] == 0.9
 
 
@@ -70,10 +73,8 @@ def test_runner_executes_batch(monkeypatch) -> None:
     Base.metadata.create_all(bind=engine)
     SessionLocal = sessionmaker(bind=engine)
     db = SessionLocal()
-    memory = MemoryManager()
-
     async def fake_run(self, request):
-        memory.save_task(
+        self.memory_manager.save_task(
             task_id="1",
             task_type="security_analysis",
             status="completed",
@@ -82,7 +83,6 @@ def test_runner_executes_batch(monkeypatch) -> None:
         )
         return make_response()
 
-    monkeypatch.setattr("app.evaluation.runner.get_default_memory_manager", lambda: memory)
     monkeypatch.setattr("app.evaluation.runner.AgentService.run", fake_run)
 
     cases = [
@@ -93,13 +93,17 @@ def test_runner_executes_batch(monkeypatch) -> None:
             expected_tools=["knowledge_search"],
             expected_keywords=["SQL"],
             expected_features=[],
+            expected_answers=[make_response().result],
         )
     ]
     results = asyncio.run(EvaluationRunner(db).run_cases(cases))
 
     assert len(results) == 1
     assert results[0].case_id == "case-1"
+    assert results[0].success is True
     assert results[0].metrics["reflection_score"] == 0.8
+    db.close()
+    engine.dispose()
 
 
 def test_report_generation() -> None:
@@ -130,4 +134,3 @@ def test_report_generation() -> None:
     assert "# Agent Evaluation Report" in markdown
     assert "Total Cases: 1" in markdown
     assert "Average Score" in markdown
-
